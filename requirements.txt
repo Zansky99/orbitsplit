@@ -1,0 +1,3 @@
+stellar-sdk>=9
+segno>=1.6
+requests>=2.31
