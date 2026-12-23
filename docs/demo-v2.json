@@ -1,0 +1,71 @@
+{
+  "network": "stellar-testnet",
+  "modules": {
+    "weighted_split_partial": {
+      "bill_id": "83936f43",
+      "total": "40 XLM",
+      "split": "Asel:2 Bima:1 Citra:1",
+      "asel_partial_tx": "fc6945e2b65f3a8b625ed03600ac55572685b164b4b2c6a1f6f860aa8742d836",
+      "asel_topup_tx": "6871f7f4017aadf459d557eda074b5296801f6f0f52972dae196623c445781fe",
+      "bima_tx": "f7c3b4f6cfd76c9b4d37da70f66088539984dbb06602137be9146b4442c52107",
+      "progress": 75.0,
+      "statuses": {
+        "Asel": "paid",
+        "Bima": "paid",
+        "Citra": "pending"
+      }
+    },
+    "multi_asset_usdc": {
+      "bill_id": "1108908b",
+      "asset": "USDC",
+      "demo_issuer": "GAQX3FTM4I22NIJM6YN3HRP2637QU5ZPSOPCXITEUQHKMX7MNG4LUNRY",
+      "note": "throwaway test issuer; app defaults to Circle testnet issuer",
+      "trustline_txs": [
+        "81fd2ca5618f1f3f743525cc03b5b632f604fd67bdc5958374d29ed8490219ee",
+        "c36c57ed87489f3429c6ecaa8eb8f50b5569112b7088a16b213a70c1b13f1d0a"
+      ],
+      "funding_tx": "461f8fb13f5a3fa888defa123408ea0da15bdb86ec20e05b457e0ae20418345e",
+      "citra_payment_tx": "336bd12dafcbb7ba5141139927e50652a69549e8f33949950567f8f2c235fa58",
+      "progress": 50.0
+    },
+    "invoice": {
+      "invoice_id": "20ab091b",
+      "amount": "15 XLM",
+      "payment_tx": "db885172dd0cdfb4d21685f5b1b46757757b4b9e1fe4b3ad91e4e0b8112fbdcb",
+      "status": "paid"
+    },
+    "savings_goal": {
+      "goal_id": "ef06da56",
+      "target": "50 XLM",
+      "contribution_txs": [
+        "6479e630e690ed5e4456bbb5e991dd9906958bdaa3685cc05d3cc516e62e936c",
+        "6e56afb3ff3f6f8cc2856df83773ed8fb4efaa34ecd02d7dcb5a055e8d80f636"
+      ],
+      "collected": "35",
+      "progress": 70.0
+    },
+    "bulk_payout": {
+      "payout_id": "b0d6f195",
+      "total": "10 XLM",
+      "fee_estimate_xlm": "0.0000200",
+      "citra_payment_tx": "cc7021db74e99ef9148bde924e1da09ecfb263e49a64adbb7340069c8abeaa3b",
+      "statuses": {
+        "Citra": "sent",
+        "Asel": "pending"
+      }
+    },
+    "escrow_claimable_balance": {
+      "escrow_id": "2a7c8233",
+      "amount": "7 XLM",
+      "sender": "GCHXXY3PQNPIVSNV7ZPD6XV2LRYXIRY2PDBI2F6MTZPH4WJ6EZVP5JHO",
+      "claimant": "GBZR3ARA5DSLV57ESFJ6MFUQD6ZIBZEQWRIPUUGBOWVXA67EOBVKOBJU",
+      "unlock_at": 1798012274,
+      "reclaim_at": 1798015874,
+      "balance_id": "000000001e35585f6898684a2c7785f55476e566a2426af94801c1fe06b0e0252406b178",
+      "lock_tx": "901f958633d37d4dc1a11650c38421205523ee5a27489f570e25a56afdb12660",
+      "claim_tx": "4042683291326a5a779d2572bdcea9e0f71f1e1f9198663479d78a92cd933a5c"
+    }
+  },
+  "receiver": "GAGMTGMY7GCZJGR22PKEWZ5G5NFNECZEMGSYLX54IDBAQHZQZMNCVKS7",
+  "explorer": "https://stellar.expert/explorer/testnet/account/GAGMTGMY7GCZJGR22PKEWZ5G5NFNECZEMGSYLX54IDBAQHZQZMNCVKS7"
+}

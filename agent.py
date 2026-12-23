@@ -1,13 +1,16 @@
-"""OrbitSplit agent: watch Horizon and reconcile every open bill.
+"""OrbitSplit agent: watch Horizon and reconcile every open record —
+split bills, invoices, savings goals and payout plans — then print
+escalating reminders for whoever still owes.
 
-Usage: python agent.py [--once] [--interval 15]
-Prints a reminder line for every share still pending after each sweep —
-the nagging friend, automated.
+Usage: python agent.py [--once] [--interval 15] [--db orbitsplit.db]
+The nagging friend, automated.
 """
 import argparse
 import time
 
-from orbitsplit import Store, reconcile
+from modules import (Goal, Invoice, Payout, invoice_reminder, reconcile_goal,
+                     reconcile_invoice, reconcile_payout)
+from orbitsplit import Store, fmt_amount, reconcile, reminder_lines
 
 
 def sweep(store: Store) -> None:
@@ -15,12 +18,48 @@ def sweep(store: Store) -> None:
         if bill.settled:
             continue
         for share in reconcile(store, bill):
-            print(f"✅ {bill.title}: {share.name} paid {share.amount} XLM "
-                  f"tx={share.tx_hash}")
-        for share in bill.shares:
-            if share.status == "pending":
-                print(f"⏳ {bill.title}: {share.name} still owes "
-                      f"{share.amount} XLM (memo {share.memo})")
+            print(f"💸 {bill.title}: {share.name} now {share.status} "
+                  f"({fmt_amount(share.paid_dec)}/{fmt_amount(share.amount_dec)} "
+                  f"{bill.asset_code}) tx={share.tx_hash}")
+        for line in reminder_lines(bill):
+            print(line)
+
+    for invoice in store.list("invoices", Invoice):
+        if invoice.status() == "paid":
+            continue
+        if reconcile_invoice(store, invoice):
+            print(f"💸 Invoice {invoice.id}: {invoice.client} now "
+                  f"{invoice.status()} "
+                  f"({fmt_amount(invoice.paid_dec)}/"
+                  f"{fmt_amount(invoice.amount_dec)} {invoice.asset_code})")
+        line = invoice_reminder(invoice)
+        if line:
+            print(line)
+
+    for goal in store.list("goals", Goal):
+        if goal.reached:
+            continue
+        if reconcile_goal(store, goal):
+            print(f"🎯 {goal.title}: {fmt_amount(goal.collected)}/"
+                  f"{fmt_amount(goal.target_dec)} {goal.asset_code} "
+                  f"({goal.progress:.0f}%)")
+        if goal.is_overdue():
+            print(f"🔥 Goal overdue — {goal.title} still needs "
+                  f"{fmt_amount(goal.remaining)} {goal.asset_code} "
+                  f"(memo {goal.memo})")
+
+    for payout in store.list("payouts", Payout):
+        if payout.done:
+            continue
+        for item in reconcile_payout(store, payout):
+            print(f"✅ {payout.title}: {item.name} {item.status} "
+                  f"{fmt_amount(item.paid_dec)} {payout.asset_code} "
+                  f"tx={item.tx_hash}")
+        for item in payout.items:
+            if item.status != "sent":
+                print(f"⏳ {payout.title}: {item.name} still waiting for "
+                      f"{fmt_amount(item.remaining)} {payout.asset_code} "
+                      f"(memo {item.memo})")
 
 
 if __name__ == "__main__":
