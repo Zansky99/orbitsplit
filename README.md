@@ -32,7 +32,7 @@ today; the same code points at mainnet Horizon by changing one constant.
 | 🎯 **Savings goals** | One target, many contributors, one memo. Live progress, contributor leaderboard, deadline. | ✅ testnet |
 | 💸 **Bulk payouts** | Recipient list → per-person SEP-7 links, CSV plan, fee estimate; items flip to *sent* as payments land on Horizon. | ✅ testnet |
 | 🔐 **Escrow** | Funds locked in a Stellar **claimable balance** with time predicates: claimant claims after unlock, sender reclaims later if never claimed. Neither side trusts OrbitSplit. | ✅ testnet |
-| 🌐 **Deposit / Withdraw** | Multi-chain money rails: validated deposit address + QR per chain (Stellar, Ethereum, Base, Polygon, BNB Chain, Arbitrum, Solana, Bitcoin), withdrawal requests with status tracking, Stellar anchor fiat on/off-ramp discovery (SEP-24/31), and QRIS local pay-in for Indonesia. | ⚠️ see honesty box below |
+| 🌐 **Deposit / Withdraw** | Multi-chain money rails: validated deposit address + QR per chain (Stellar, Ethereum, Base, Polygon, BNB Chain, Arbitrum, Solana, Bitcoin), withdrawal requests with status tracking, Stellar anchor fiat on/off-ramp discovery (SEP-24/31), with a global wallet QR per chain. | ⚠️ see honesty box below |
 
 Cross-cutting: **global by design** — English UI, UTC deadlines, and any
 Stellar asset in SEP-7 URIs and reconciliation: XLM, USDC (Circle testnet
@@ -43,7 +43,7 @@ responsive dashboard with combined statistics, and a **JSON API**.
 
 ![Public bill page with weighted shares, partial-payment receipts and QR codes](docs/bill-page.png)
 
-![Deposit / Withdraw rails: multi-chain transfers, Stellar anchor discovery, QRIS](docs/rails.png)
+![Deposit / Withdraw rails: multi-chain transfers, global wallet QR, Stellar anchor discovery](docs/rails.png)
 
 ### Money rails — what is real, what is demo
 
@@ -68,12 +68,10 @@ Group payments settle on Stellar, but people hold money everywhere, so
   confirmed`, tx hash recorded) — OrbitSplit never custodies funds on
   any chain and does not operate a bridge; cross-chain moves go through
   an anchor/bridge the user chooses, and the UI says so.
-- **QRIS (Indonesia):** spec-shaped EMVCo merchant-presented payloads —
-  dynamic amount, bill reference, valid CRC-16 — generated locally.
-  ⚠️ **Demo only:** these payloads are *not* registered with Bank
-  Indonesia and will not settle in a banking/e-wallet app. Production
-  QRIS requires a merchant account with a licensed acquirer (PJSP);
-  OrbitSplit only formats the payload such an account would issue.
+- **Global wallet QR:** every deposit QR encodes the standard payment
+  URI for its chain — SEP-7 (Stellar), EIP-681 (EVM), Solana Pay, or
+  BIP-21 (Bitcoin) — so compatible wallet apps worldwide can scan it.
+  No country-specific QR rail.
 
 ## Verified on Stellar testnet
 
@@ -148,8 +146,8 @@ curl localhost:8765/api/stats                 # combined hub statistics
 
 The same pattern works for `/api/invoices`, `/api/goals`, `/api/payouts`
 and `/api/escrows` (create, list, get, reconcile). Money rails:
-`GET /api/rails` (chain registry + QRIS/anchor info),
-`POST /api/transfers` (deposit/withdrawal on any chain, or QRIS),
+`GET /api/rails` (chain registry + global QR standards/anchor info),
+`POST /api/transfers` (deposit/withdrawal on any supported chain),
 `POST /api/transfers/<id>/advance` (status + tx hash). Public pages:
 `/bill/<id>`, `/invoice/<id>`, `/goal/<id>`, `/payout/<id>`,
 `/transfer/<id>`; CSV export at `/bill/<id>.csv` and `/payout/<id>.csv`.
@@ -163,7 +161,7 @@ flowchart LR
         API[JSON API]
         CORE[Core: split math, SEP-7,<br/>assets, deadlines<br/>orbitsplit.py]
         MOD[Invoices · Goals · Payouts · Escrow<br/>modules.py]
-        RAILS[Multi-chain rails + QRIS<br/>rails.py]
+        RAILS[Multi-chain rails + global QR<br/>rails.py]
         AGENT[Reconciliation agent<br/>agent.py]
         DB[(SQLite JSON store)]
     end
@@ -185,8 +183,8 @@ flowchart LR
   by the same asset + memo engine.
 - `rails.py` — multi-chain deposit/withdrawal instructions (EIP-55 /
   base58 / bech32 validation, EIP-681 / Solana Pay / BIP-21 / SEP-7
-  URIs), Stellar anchor discovery (SEP-24/31), QRIS EMVCo payload
-  builder + parser, transfer records with status lifecycle.
+  URIs), Stellar anchor discovery (SEP-24/31), global wallet QR
+  payloads, transfer records with status lifecycle.
 - `app.py` — stdlib-only web hub: hero + combined stats, six module
   pages, shareable public pages, QR per obligation, copy-link/pay-link/
   summary buttons, progress rings, JSON API, CSV export. Responsive.
@@ -194,9 +192,9 @@ flowchart LR
   escalating reminders.
 - `demo_v2.py` / `demo_seed.py` — end-to-end testnet proofs with
   throwaway Friendbot accounts; evidence in `docs/demo-v2.json`.
-- `tests/` — 37 tests: split math, partial/overpay/dedupe, multi-asset
+- `tests/` — 36 tests: split math, partial/overpay/dedupe, multi-asset
   matching, deadlines, every module, escrow predicates, API + pages,
-  Keccak/EIP-55 vectors, per-chain URIs, QRIS round-trip, transfers.
+  Keccak/EIP-55 vectors, per-chain URIs/global QR, transfers.
 
 Design choices worth noting: reconciliation is **idempotent** (re-running
 against the same Horizon page never double-counts), wrong-asset or
@@ -225,9 +223,8 @@ or Soroban escrow modes, and authentication/multi-user hosting (the hub
 is single-operator today; public pages are read-only by design). The
 memo scheme is the trust anchor for reconciliation; payments without
 the memo are invisible to the agent by design. Money rails are
-instruction + tracking only: no custody, no bridge operation, QRIS
-payloads are unregistered demos, and SEP-24 interactive sessions start
-in the user's wallet (see the honesty box above).
+instruction + tracking only: no custody, no bridge operation, and
+SEP-24 interactive sessions start in the user's wallet (see the honesty box above).
 
 ## License
 

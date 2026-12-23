@@ -1,4 +1,4 @@
-"""Money-rails tests: address validation, payment URIs, QRIS, transfers,
+"""Money-rails tests: address validation, payment URIs/global QR, transfers,
 anchor discovery (offline, injected fetch)."""
 import pytest
 
@@ -6,7 +6,7 @@ from orbitsplit import Store
 from rails import (advance_transfer, anchor_discovery, create_transfer,
                    deposit_instruction, eip55_checksum, is_valid_bitcoin_address,
                    is_valid_evm_address, is_valid_solana_address, keccak256,
-                   parse_qris, payment_uri, qris_payload, validate_address)
+                   payment_uri, validate_address)
 
 EVM = "0xde0b295669a9fd93d5f28d9ec85e40f4cb697bae"
 EVM_CHECKSUMMED = "0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAe"  # EIP-55 vector
@@ -69,20 +69,6 @@ def test_deposit_instruction_warns_about_wrong_chain():
     assert "never custodies" in inst["custody"]
 
 
-def test_qris_dynamic_payload_roundtrip():
-    payload = qris_payload("OrbitSplit Demo", "Jakarta", 50000,
-                           bill_ref="OS-TEST1")
-    parsed = parse_qris(payload)
-    assert parsed["crc_valid"] and parsed["dynamic"]
-    assert parsed["amount_idr"] == "50000"
-    assert parsed["merchant"] == "ORBITSPLIT DEMO"
-    assert "ID.CO.QRIS.WWW" in payload
-    static = parse_qris(qris_payload("Toko Kopi", "Bandung"))
-    assert not static["dynamic"] and static["amount_idr"] is None
-    with pytest.raises(ValueError, match="whole rupiah"):
-        qris_payload("X", "Y", "10.5")
-
-
 def test_transfers_lifecycle(tmp_path):
     store = Store(tmp_path / "t.db")
     dep = create_transfer(store, "deposit", "base", "25", address=EVM,
@@ -95,13 +81,8 @@ def test_transfers_lifecycle(tmp_path):
     assert store.fetch("transfers", wd.id, type(wd)).status == "confirmed"
     with pytest.raises(ValueError, match="backwards"):
         advance_transfer(store, wd, "planned")
-    qris = create_transfer(store, "deposit", "qris", "75000",
-                           merchant_name="OrbitSplit", city="Jakarta")
-    assert qris.asset == "IDR" and parse_qris(qris.uri)["crc_valid"]
-    assert "NOT registered" in qris.note  # honesty warning travels with it
-    with pytest.raises(ValueError, match="pay-in"):
-        create_transfer(store, "withdrawal", "qris", "1000")
-
+    with pytest.raises(ValueError, match="unknown chain"):
+        create_transfer(store, "deposit", "not-a-chain", "1", address=EVM)
 
 def test_anchor_discovery_offline():
     toml = ('WEB_AUTH_ENDPOINT = "https://anchor.example/auth"\n'

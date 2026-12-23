@@ -1,5 +1,5 @@
 """OrbitSplit money rails: multi-chain deposit / withdrawal instructions,
-Stellar anchor (SEP-24 / SEP-31) discovery, and QRIS payloads.
+Stellar anchor (SEP-24 / SEP-31) discovery, and global wallet QRs.
 
 Honesty box — what is real here and what is not:
 
@@ -16,11 +16,10 @@ Honesty box — what is real here and what is not:
   OrbitSplit does not custody funds on any chain and does not operate a
   bridge: moving value between chains goes through an anchor/bridge the
   user chooses, and the UI says so.
-* QRIS payloads are spec-shaped EMVCo merchant-presented codes with a
-  valid CRC, generated locally for demo purposes. They are NOT registered
-  with Bank Indonesia and will not settle in a banking app. Production
-  QRIS requires a licensed acquirer (PJSP) merchant account; OrbitSplit
-  only formats the payload such an account would issue.
+* Every QR is a global wallet QR: it encodes the standard payment URI
+  for its chain (SEP-7, EIP-681, Solana Pay, or BIP-21), so any
+  compatible wallet app worldwide can scan it. There is no
+  country-specific QR rail.
 """
 from __future__ import annotations
 
@@ -440,97 +439,6 @@ def _fetch_text(url: str) -> str:
 
 
 # --------------------------------------------------------------------------
-# QRIS (EMVCo merchant-presented) — demo payloads, not registered
-# --------------------------------------------------------------------------
-
-QRIS_DEMO_WARNING = (
-    "Demo QRIS payload: spec-shaped EMVCo code with a valid CRC, generated "
-    "locally. It is NOT registered with Bank Indonesia and will not settle "
-    "in a banking/e-wallet app. Production QRIS needs a merchant account "
-    "with a licensed acquirer (PJSP); OrbitSplit only formats the payload."
-)
-
-
-def _tlv(tag: str, value: str) -> str:
-    if len(value) > 99:
-        raise ValueError(f"QRIS field {tag} too long ({len(value)} chars)")
-    return f"{tag}{len(value):02d}{value}"
-
-
-def crc16_ccitt(data: bytes, init: int = 0xFFFF) -> int:
-    crc = init
-    for byte in data:
-        crc ^= byte << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 \
-                else (crc << 1) & 0xFFFF
-    return crc
-
-
-def qris_payload(merchant_name: str, city: str, amount_idr=None,
-                 bill_ref: str = "", merchant_id: str = "ORBITSPLIT-DEMO",
-                 mcc: str = "5411", postal_code: str = "") -> str:
-    """Build a QRIS (EMVCo) merchant-presented payload string.
-
-    Dynamic (amount embedded) when ``amount_idr`` is given, static
-    otherwise. Merchant account block uses the QRIS global unique
-    identifier ID.CO.QRIS.WWW with a placeholder acquirer/merchant id —
-    see QRIS_DEMO_WARNING.
-    """
-    name = (merchant_name or "").strip().upper()[:25]
-    city = (city or "").strip().upper()[:15]
-    if not name or not city:
-        raise ValueError("merchant name and city are required for QRIS")
-    dynamic = amount_idr not in (None, "")
-    merchant_account = (
-        _tlv("00", "ID.CO.QRIS.WWW")
-        + _tlv("01", "936009143")          # placeholder acquirer id (demo)
-        + _tlv("02", merchant_id[:32])     # placeholder merchant id (demo)
-        + _tlv("03", "UMI"))
-    payload = (
-        _tlv("00", "01")                                # payload format
-        + _tlv("01", "12" if dynamic else "11")         # dynamic / static
-        + _tlv("26", merchant_account)                  # QRIS merchant acct
-        + _tlv("52", mcc)                               # merchant category
-        + _tlv("53", "360"))                            # currency: IDR
-    if dynamic:
-        try:
-            amount = Decimal(str(amount_idr))
-        except InvalidOperation as exc:
-            raise ValueError(f"invalid QRIS amount: {amount_idr!r}") from exc
-        if amount <= 0 or amount != amount.to_integral_value():
-            raise ValueError("QRIS amount must be a positive whole rupiah")
-        payload += _tlv("54", str(int(amount)))
-    payload += _tlv("58", "ID") + _tlv("59", name) + _tlv("60", city)
-    if postal_code:
-        payload += _tlv("61", postal_code.strip()[:10])
-    if bill_ref:
-        payload += _tlv("62", _tlv("01", bill_ref.strip()[:25]))
-    payload += "6304"
-    return payload + f"{crc16_ccitt(payload.encode()):04X}"
-
-
-def parse_qris(payload: str) -> dict:
-    """Parse + CRC-verify an EMVCo/QRIS payload into its fields."""
-    payload = (payload or "").strip()
-    fields, pos = {}, 0
-    while pos + 4 <= len(payload):
-        tag, length = payload[pos:pos + 2], payload[pos + 2:pos + 4]
-        if not length.isdigit():
-            raise ValueError(f"bad QRIS length at {pos}")
-        end = pos + 4 + int(length)
-        fields[tag] = payload[pos + 4:end]
-        pos = end
-    if pos != len(payload) or "63" not in fields:
-        raise ValueError("truncated QRIS payload")
-    expected = f"{crc16_ccitt(payload[:-4].encode()):04X}"
-    return {"fields": fields, "crc_valid": fields["63"].upper() == expected,
-            "dynamic": fields.get("01") == "12",
-            "amount_idr": fields.get("54"),
-            "merchant": fields.get("59"), "city": fields.get("60")}
-
-
-# --------------------------------------------------------------------------
 # Transfer records (deposit / withdrawal requests across rails)
 # --------------------------------------------------------------------------
 
@@ -538,7 +446,7 @@ def parse_qris(payload: str) -> dict:
 class Transfer:
     id: str
     kind: str                 # deposit | withdrawal
-    chain: str                # chain id, or "qris" / "anchor"
+    chain: str                # chain id from CHAINS
     asset: str
     amount: str
     address: str = ""         # destination (withdrawal) / deposit address
@@ -556,39 +464,24 @@ class Transfer:
 
 def create_transfer(store: Store, kind: str, chain: str, amount,
                     address: str = "", asset: str = None, memo: str = "",
-                    note: str = "", merchant_name: str = "",
-                    city: str = "") -> Transfer:
+                    note: str = "") -> Transfer:
     kind = (kind or "").strip().lower()
     if kind not in ("deposit", "withdrawal"):
         raise ValueError("kind must be deposit or withdrawal")
     chain = (chain or "").strip().lower()
     now = int(time.time())
-    if chain == "qris":
-        if kind != "deposit":
-            raise ValueError("QRIS is a deposit (pay-in) rail only")
-        payload = qris_payload(merchant_name or "ORBITSPLIT",
-                               city or "JAKARTA", amount,
-                               bill_ref=memo or f"OS-{new_id()}")
-        transfer = Transfer(
-            id=new_id(), kind=kind, chain="qris", asset="IDR",
-            amount=fmt_amount(parse_amount(amount)), memo=memo,
-            status="awaiting", uri=payload,
-            note=note or QRIS_DEMO_WARNING, created_at=now,
-            history=[{"at": now, "status": "awaiting",
-                      "detail": "QRIS demo payload issued"}])
-    else:
-        info = chain_info(chain)
-        asset = (asset or info["symbol"]).upper()
-        instruction = deposit_instruction(chain, address, amount, asset, memo)
-        transfer = Transfer(
-            id=new_id(), kind=kind, chain=chain, asset=asset,
-            amount=instruction["amount"], address=instruction["address"],
-            memo=memo, status="awaiting" if kind == "deposit" else "planned",
-            uri=instruction["uri"], note=note, created_at=now,
-            history=[{"at": now,
-                      "status": "awaiting" if kind == "deposit" else "planned",
-                      "detail": f"{kind} via {info['name']} "
-                                f"({info['network']})"}])
+    info = chain_info(chain)
+    asset = (asset or info["symbol"]).upper()
+    instruction = deposit_instruction(chain, address, amount, asset, memo)
+    transfer = Transfer(
+        id=new_id(), kind=kind, chain=chain, asset=asset,
+        amount=instruction["amount"], address=instruction["address"],
+        memo=memo, status="awaiting" if kind == "deposit" else "planned",
+        uri=instruction["uri"], note=note, created_at=now,
+        history=[{"at": now,
+                  "status": "awaiting" if kind == "deposit" else "planned",
+                  "detail": f"{kind} via {info['name']} "
+                            f"({info['network']})"}])
     store.put("transfers", transfer)
     return transfer
 

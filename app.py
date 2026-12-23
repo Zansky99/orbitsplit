@@ -23,7 +23,7 @@ from modules import (Escrow, Goal, Invoice, Payout, create_escrow_record,
                      reconcile_invoice, reconcile_payout)
 from orbitsplit import (Bill, Store, bill_csv, create_bill, fmt_amount,
                         fmt_deadline, reconcile, summary_text)
-from rails import (CHAINS, QRIS_DEMO_WARNING, Transfer, advance_transfer,
+from rails import (CHAINS, Transfer, advance_transfer,
                    anchor_discovery, chain_info, create_transfer,
                    deposit_instruction)
 
@@ -391,7 +391,7 @@ def home_page(store: Store, base: str) -> bytes:
          "predicate — release on schedule, reclaim if never claimed."),
         ("🌐", "Deposit / Withdraw", "/rails",
          "Multi-chain money rails: Stellar anchors (SEP-24/31), EVM, "
-         "Solana and Bitcoin deposit QRs, withdrawal requests, and QRIS."),
+         "Solana and Bitcoin global wallet QRs, plus withdrawal requests."),
     ]
     cards = "".join(f"""<div class="card"><div class="module-icon">{icon}</div>
 <h3>{esc(name)}</h3><p class="muted small">{esc(text)}</p>
@@ -718,7 +718,7 @@ escrow end to end (lock → wait → claim) with throwaway Friendbot accounts.</
 
 
 # --------------------------------------------------------------------------
-# Money rails: multi-chain deposit / withdrawal + QRIS
+# Money rails: multi-chain deposit / withdrawal + global wallet QR
 # --------------------------------------------------------------------------
 
 _ANCHOR_CACHE: dict = {}
@@ -760,11 +760,15 @@ def _chain_options(selected: str = "stellar") -> str:
         f'<option value="{cid}"{" selected" if cid == selected else ""}>'
         f'{esc(info["name"])} ({esc(info["network"])})</option>'
         for cid, info in CHAINS.items())
-    return opts + '<option value="qris">QRIS — Indonesia (demo payload)</option>'
+    return opts
+
+
+def _chain_name(chain: str) -> str:
+    return CHAINS.get(chain, {}).get("name", "Global QR")
 
 
 def transfer_card(t: Transfer) -> str:
-    chain_name = "QRIS" if t.chain == "qris" else CHAINS[t.chain]["name"]
+    chain_name = _chain_name(t.chain)
     return f"""<div class="card"><div class="spread">
 <h3><a href="/transfer/{t.id}">{esc(t.kind.title())} · {esc(chain_name)}</a></h3>
 {badge(t.status)}</div>
@@ -780,7 +784,7 @@ def rails_page(store: Store, base: str) -> bytes:
     transfers = store.list("transfers", Transfer)
     cards = "".join(transfer_card(t) for t in transfers) or empty_state(
         "🌐", "No transfers yet",
-        "Create a deposit or withdrawal request above — any chain, or QRIS.")
+        "Create a deposit or withdrawal request above — any supported chain.")
     chain_cards = "".join(f"""<div class="card"><h3>{esc(info['name'])}
 <span class="badge asset">{esc(info['symbol'])}</span></h3>
 <p class="muted small">{esc(info['network'])} · assets:
@@ -791,7 +795,7 @@ def rails_page(store: Store, base: str) -> bytes:
 Generate a validated deposit address + QR per chain (Stellar, Ethereum,
 Base, Polygon, BNB Chain, Arbitrum, Solana, Bitcoin), plan withdrawals
 with status tracking, on/off-ramp fiat through Stellar anchors
-(SEP-24/31), or take a local QRIS payment in Indonesia. OrbitSplit never
+(SEP-24/31). Every QR is a global wallet QR using that chain's standard payment URI. OrbitSplit never
 custodies funds on any chain and does not operate a bridge — cross-chain
 moves go through an anchor/bridge you choose, and every instruction says
 so.</p></section>
@@ -802,29 +806,26 @@ so.</p></section>
 <option value="deposit">Deposit (pay in)</option>
 <option value="withdrawal">Withdrawal (pay out)</option></select>
 <label>Chain / rail</label><select name="chain">{_chain_options()}</select>
-<label>Asset (blank = chain native; QRIS = IDR)</label>
+<label>Asset (blank = chain native)</label>
 <input name="asset" placeholder="USDC">
 <label>Amount</label><input name="amount" placeholder="25" required>
-<label>Address (deposit address, or withdrawal destination;
-leave blank for QRIS)</label>
+<label>Address (deposit address, or withdrawal destination)</label>
 <input name="address" placeholder="G... / 0x... / bc1...">
 <label>Memo / reference (optional)</label>
 <input name="memo" placeholder="os-bill-123">
-<label>QRIS merchant name (QRIS only)</label>
-<input name="merchant_name" placeholder="OrbitSplit Demo">
-<label>QRIS city (QRIS only)</label>
-<input name="city" placeholder="Jakarta">
 <button class="primary">Create transfer</button></form>
 <p class="muted small">Addresses are checksum-validated per chain
 (EIP-55, base58, bech32, StrKey) before a QR is issued — a typo'd address
 is rejected, not encoded.</p></div>
 {_anchor_card()}
-<div class="card"><h3>🇮🇩 QRIS — local pay-in (Indonesia)</h3>
-<p class="muted small">QRIS is Indonesia's national QR standard: one code,
-every banking app and e-wallet. OrbitSplit generates spec-shaped EMVCo
-payloads (dynamic amount, bill reference, valid CRC) you can preview
-below.</p>
-<p class="small">⚠️ {esc(QRIS_DEMO_WARNING)}</p></div>
+<div class="card"><h3>🌍 Global wallet QR</h3>
+<p class="muted small">One QR format per chain, recognised by compatible
+wallet apps worldwide: SEP-7 for Stellar, EIP-681 for EVM chains,
+Solana Pay for Solana, and BIP-21 for Bitcoin. Pick a chain, enter a
+validated address and amount, and OrbitSplit issues a scannable global
+QR plus the same payment URI as a copyable link.</p>
+<p class="small">Always confirm the chain in your wallet before signing —
+a QR for one network must never be paid on another.</p></div>
 </div>
 <h2>Supported chains</h2><section class="grid">{chain_cards}</section>
 <h2>Your transfers</h2><section class="grid">{cards}</section>"""
@@ -832,14 +833,12 @@ below.</p>
 
 
 def transfer_page(t: Transfer, base: str) -> bytes:
-    chain_name = "QRIS" if t.chain == "qris" else CHAINS[t.chain]["name"]
+    chain_name = _chain_name(t.chain)
     history = "".join(
         f"<tr><td>{esc(h['status'])}</td><td class='muted small'>"
         f"{esc(h.get('detail', ''))}</td></tr>" for h in t.history)
     warnings = ""
-    if t.chain == "qris":
-        warnings = f"<p class='small'>⚠️ {esc(QRIS_DEMO_WARNING)}</p>"
-    elif t.address:
+    if t.address and t.chain in CHAINS:
         try:
             inst = deposit_instruction(t.chain, t.address, t.amount,
                                        t.asset, t.memo)
@@ -977,7 +976,9 @@ def make_handler(store: Store):
             if parts == ["api", "rails"]:
                 return self.send_json({
                     "chains": [chain_info(cid) for cid in CHAINS],
-                    "qris": {"currency": "IDR", "warning": QRIS_DEMO_WARNING},
+                    "qr": {"scope": "global",
+                           "standards": ["SEP-7", "EIP-681", "Solana Pay",
+                                         "BIP-21"]},
                     "anchor": _ANCHOR_CACHE.get("data") or
                     "GET /rails to discover the Stellar test anchor",
                 })
@@ -1055,9 +1056,7 @@ def make_handler(store: Store):
                         store, form["kind"], form["chain"], form["amount"],
                         address=form.get("address", ""),
                         asset=form.get("asset") or None,
-                        memo=form.get("memo", ""),
-                        merchant_name=form.get("merchant_name", ""),
-                        city=form.get("city", ""))
+                        memo=form.get("memo", ""))
                     return self.redirect(f"/transfer/{transfer.id}")
                 if path.startswith("/transfers/") and \
                         path.endswith("/advance"):
@@ -1154,9 +1153,7 @@ def make_handler(store: Store):
                         store, data["kind"], data["chain"], data["amount"],
                         address=data.get("address", ""),
                         asset=data.get("asset"), memo=data.get("memo", ""),
-                        note=data.get("note", ""),
-                        merchant_name=data.get("merchant_name", ""),
-                        city=data.get("city", ""))
+                        note=data.get("note", ""))
                     return self.send_json(transfer.to_dict(self.base), 201)
                 if len(parts) == 4 and parts[1] == "transfers" and \
                         parts[3] == "advance":
