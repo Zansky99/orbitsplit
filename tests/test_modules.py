@@ -25,7 +25,7 @@ def payment(memo, amount, tx="tx1", frm=ALICE, to=RECEIVER,
 
 def test_invoice_lifecycle(tmp_path):
     store = Store(tmp_path / "t.db")
-    inv = create_invoice(store, "PT Maju", "Logo design", RECEIVER, "150",
+    inv = create_invoice(store, "Northwind Studio", "Logo design", RECEIVER, "150",
                          due_date=int(time.time()) - 86400)
     assert inv.status() == "draft"          # overdue only once sent
     assert invoice_reminder(inv) is None
@@ -53,7 +53,7 @@ def test_invoice_lifecycle(tmp_path):
 
 def test_goal_contributions_aggregate_and_dedupe(tmp_path):
     store = Store(tmp_path / "t.db")
-    goal = create_goal(store, "Arisan RT 05", RECEIVER, "500")
+    goal = create_goal(store, "Group trip fund", RECEIVER, "500")
     payments = [
         payment(goal.memo, "100.0000000", tx="g1", frm=ALICE),
         payment(goal.memo, "50.0000000", tx="g2", frm=ALICE,
@@ -84,24 +84,24 @@ def test_goal_contributions_aggregate_and_dedupe(tmp_path):
 def test_payout_plan_and_reconcile(tmp_path):
     store = Store(tmp_path / "t.db")
     payout = create_payout(store, "Contributor payouts", RECEIVER,
-                           f"Asel, {ALICE}, 25\nBima, {BOB}, 25")
+                           f"Ava, {ALICE}, 25\nMateo, {BOB}, 25")
     assert payout.total == Decimal("50")
     assert payout.fee_estimate_xlm == Decimal("0.00002")  # 2 ops x base fee
-    asel, bima = payout.items
-    assert asel.memo != bima.memo
-    assert f"destination={ALICE}" in payout.item_uri(asel)
+    ava, mateo = payout.items
+    assert ava.memo != mateo.memo
+    assert f"destination={ALICE}" in payout.item_uri(ava)
 
     changed = reconcile_payout(store, payout, payments=[
         # right memo but from the wrong sender -> must not count
-        payment(asel.memo, "25.0000000", tx="po-x", frm=BOB, to=ALICE),
-        payment(asel.memo, "25.0000000", tx="po-1", frm=RECEIVER, to=ALICE),
-        payment(bima.memo, "10.0000000", tx="po-2", frm=RECEIVER, to=BOB),
+        payment(ava.memo, "25.0000000", tx="po-x", frm=BOB, to=ALICE),
+        payment(ava.memo, "25.0000000", tx="po-1", frm=RECEIVER, to=ALICE),
+        payment(mateo.memo, "10.0000000", tx="po-2", frm=RECEIVER, to=BOB),
     ])
-    assert [i.name for i in changed] == ["Asel", "Bima"]
-    assert asel.status == "sent" and asel.tx_hash == "po-1"
-    assert bima.status == "partial" and bima.remaining == Decimal("15")
+    assert [i.name for i in changed] == ["Ava", "Mateo"]
+    assert ava.status == "sent" and ava.tx_hash == "po-1"
+    assert mateo.status == "partial" and mateo.remaining == Decimal("15")
     assert payout.progress == 70.0
-    assert "Asel" in payout_csv(payout)
+    assert "Ava" in payout_csv(payout)
     loaded = store.fetch("payouts", payout.id, Payout)
     assert loaded.items[0].status == "sent"
 
@@ -111,7 +111,7 @@ def test_payout_rejects_bad_lines(tmp_path):
     with pytest.raises(ValueError, match="payout line"):
         create_payout(store, "x", RECEIVER, "just a name")
     with pytest.raises(ValueError, match="invalid Stellar"):
-        create_payout(store, "x", RECEIVER, "Asel, GNOPE, 10")
+        create_payout(store, "x", RECEIVER, "Ava, GNOPE, 10")
 
 
 # -- escrow --------------------------------------------------------------

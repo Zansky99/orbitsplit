@@ -2,70 +2,70 @@
   "network": "stellar-testnet",
   "modules": {
     "weighted_split_partial": {
-      "bill_id": "83936f43",
+      "bill_id": "f07af22f",
       "total": "40 XLM",
-      "split": "Asel:2 Bima:1 Citra:1",
-      "asel_partial_tx": "fc6945e2b65f3a8b625ed03600ac55572685b164b4b2c6a1f6f860aa8742d836",
-      "asel_topup_tx": "6871f7f4017aadf459d557eda074b5296801f6f0f52972dae196623c445781fe",
-      "bima_tx": "f7c3b4f6cfd76c9b4d37da70f66088539984dbb06602137be9146b4442c52107",
+      "split": "Ava:2 Mateo:1 Yuki:1",
+      "ava_partial_tx": "9e6a08b4e8be019ba00f39197dd628f2ba7c21e37513d6824f7cbad64a958d53",
+      "ava_topup_tx": "812c232501bc0e4b3be1cad4e34bd4dbbe393bf2956c6218456d94c059c7d49c",
+      "mateo_tx": "23d93f07eef4ccf0d5a1d212c9e9d481b70e2bf04a4a46696df68dad12cc91aa",
       "progress": 75.0,
       "statuses": {
-        "Asel": "paid",
-        "Bima": "paid",
-        "Citra": "pending"
+        "Ava": "paid",
+        "Mateo": "paid",
+        "Yuki": "pending"
       }
     },
     "multi_asset_usdc": {
-      "bill_id": "1108908b",
+      "bill_id": "21af91b8",
       "asset": "USDC",
-      "demo_issuer": "GAQX3FTM4I22NIJM6YN3HRP2637QU5ZPSOPCXITEUQHKMX7MNG4LUNRY",
+      "demo_issuer": "GCZ3KNWJ3ARDZCEU7I4CFOUUL7FPIFJWJ7LL2USXTBBNXKSMZHGDOBAP",
       "note": "throwaway test issuer; app defaults to Circle testnet issuer",
       "trustline_txs": [
-        "81fd2ca5618f1f3f743525cc03b5b632f604fd67bdc5958374d29ed8490219ee",
-        "c36c57ed87489f3429c6ecaa8eb8f50b5569112b7088a16b213a70c1b13f1d0a"
+        "eed4bcbc9c3d674d06c7b5aef7272298ce14efd59b351387f9760812cdad3fb0",
+        "36f4be20139c7cd49672264b547a4720d1e8ea22029ce596521e269499e6fa6a"
       ],
-      "funding_tx": "461f8fb13f5a3fa888defa123408ea0da15bdb86ec20e05b457e0ae20418345e",
-      "citra_payment_tx": "336bd12dafcbb7ba5141139927e50652a69549e8f33949950567f8f2c235fa58",
+      "funding_tx": "e217fb3d73df8c936de8e7a43b1ebd50018f277d66cbcfdaa7e332a31dd6d576",
+      "yuki_payment_tx": "a778582eba5c371ead69c382916a3f1870f9df9aa183451cee0dd1826f9a063c",
       "progress": 50.0
     },
     "invoice": {
-      "invoice_id": "20ab091b",
+      "invoice_id": "76f8592a",
       "amount": "15 XLM",
-      "payment_tx": "db885172dd0cdfb4d21685f5b1b46757757b4b9e1fe4b3ad91e4e0b8112fbdcb",
+      "payment_tx": "7e2238aa360c25557ad1ea75cde314747479d9bba2ff8ba033ebe71804cd0957",
       "status": "paid"
     },
     "savings_goal": {
-      "goal_id": "ef06da56",
+      "goal_id": "0430729e",
       "target": "50 XLM",
       "contribution_txs": [
-        "6479e630e690ed5e4456bbb5e991dd9906958bdaa3685cc05d3cc516e62e936c",
-        "6e56afb3ff3f6f8cc2856df83773ed8fb4efaa34ecd02d7dcb5a055e8d80f636"
+        "ea9d637be4f72a8a7db718597f8c786413df94a27d360a1d1fa0e0a0dbf88cef",
+        "a5442aa97d788c4efc12010f9628a2f074599ddf8ad9218583e5bdb052f0dc3c"
       ],
       "collected": "35",
       "progress": 70.0
     },
     "bulk_payout": {
-      "payout_id": "b0d6f195",
+      "payout_id": "67b82f2f",
       "total": "10 XLM",
       "fee_estimate_xlm": "0.0000200",
-      "citra_payment_tx": "cc7021db74e99ef9148bde924e1da09ecfb263e49a64adbb7340069c8abeaa3b",
+      "yuki_payment_tx": "43728711e274fcadfb4aa9ba33357e3ce99e41fa2d3d68dc86f9b477221e79c6",
       "statuses": {
-        "Citra": "sent",
-        "Asel": "pending"
+        "Yuki": "sent",
+        "Ava": "pending"
       }
     },
     "escrow_claimable_balance": {
-      "escrow_id": "2a7c8233",
+      "escrow_id": "cd195ddf",
       "amount": "7 XLM",
-      "sender": "GCHXXY3PQNPIVSNV7ZPD6XV2LRYXIRY2PDBI2F6MTZPH4WJ6EZVP5JHO",
-      "claimant": "GBZR3ARA5DSLV57ESFJ6MFUQD6ZIBZEQWRIPUUGBOWVXA67EOBVKOBJU",
-      "unlock_at": 1798012274,
-      "reclaim_at": 1798015874,
-      "balance_id": "000000001e35585f6898684a2c7785f55476e566a2426af94801c1fe06b0e0252406b178",
-      "lock_tx": "901f958633d37d4dc1a11650c38421205523ee5a27489f570e25a56afdb12660",
-      "claim_tx": "4042683291326a5a779d2572bdcea9e0f71f1e1f9198663479d78a92cd933a5c"
+      "sender": "GB4W6N5LRVRP7NFSSG3E55KVHOLTRFOWOYW4K4OLS5BFDITFSIW2W6OF",
+      "claimant": "GDZIB5VAPRYH4HUNODXF4VGOCVVYYYONEM3FWU6ATF3FVTIDF7PP3U3J",
+      "unlock_at": 1798012709,
+      "reclaim_at": 1798016309,
+      "balance_id": "00000000f833d606dfcdf20cb7c067b087a56d18cfd1dce8e8420c36e571c7c809b732b6",
+      "lock_tx": "8fefb44daae1fb105af0fe47ebc986bbd12e9b926568520577996b342c0d48a5",
+      "claim_tx": "6de0e260534520efe3611863920a8607579cbdfdfb62c381a09974853eb023eb"
     }
   },
-  "receiver": "GAGMTGMY7GCZJGR22PKEWZ5G5NFNECZEMGSYLX54IDBAQHZQZMNCVKS7",
-  "explorer": "https://stellar.expert/explorer/testnet/account/GAGMTGMY7GCZJGR22PKEWZ5G5NFNECZEMGSYLX54IDBAQHZQZMNCVKS7"
+  "receiver": "GD77IMKGAX7BMTDJYW6KWJ7GW2CHKPYXE4N3H3RIZT3NMCXYOXOANLIB",
+  "explorer": "https://stellar.expert/explorer/testnet/account/GD77IMKGAX7BMTDJYW6KWJ7GW2CHKPYXE4N3H3RIZT3NMCXYOXOANLIB"
 }

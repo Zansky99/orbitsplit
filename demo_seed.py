@@ -36,20 +36,20 @@ def pay(sender: Keypair, dest: str, amount: Decimal, memo: str) -> str:
 
 def main() -> None:
     receiver = Keypair.random()
-    payers = {name: Keypair.random() for name in ("Asel", "Bima", "Citra")}
+    payers = {name: Keypair.random() for name in ("Ava", "Mateo", "Yuki")}
     print("receiver:", receiver.public_key)
     for kp in [receiver, *payers.values()]:
         fund(kp)
     print("friendbot funded 4 testnet accounts")
 
     store = Store("demo.db")
-    bill = create_bill(store, "Dinner split — OrbitSplit demo",
+    bill = create_bill(store, "Team dinner — OrbitSplit demo",
                        receiver.public_key, Decimal("30"),
                        list(payers))
     for share in bill.shares:
         print(f"share {share.name}: {share.amount} XLM memo={share.memo}")
 
-    # Two of three pay; Citra is the one the agent will keep chasing.
+    # Two of three pay; Yuki is the one the agent will keep chasing.
     for share in bill.shares[:2]:
         h = pay(payers[share.name], receiver.public_key,
                 Decimal(share.amount), share.memo)

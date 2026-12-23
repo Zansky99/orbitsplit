@@ -1,5 +1,4 @@
-"""OrbitSplit modules beyond split bills: invoices, savings goals
-(arisan), bulk payout plans, and claimable-balance escrow records.
+"""OrbitSplit modules beyond split bills: invoices, savings goals, bulk payout plans, and claimable-balance escrow records.
 
 Same philosophy as the core: OrbitSplit never holds keys or funds.
 Payers/senders sign in their own Stellar wallet (SEP-7 links); the agent
@@ -149,7 +148,7 @@ def invoice_reminder(invoice: Invoice, now: int | None = None) -> str | None:
 
 
 # --------------------------------------------------------------------------
-# Savings goals / arisan
+# Savings goals
 # --------------------------------------------------------------------------
 
 @dataclass

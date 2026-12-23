@@ -142,14 +142,14 @@ def fmt_deadline(epoch: int | None) -> str | None:
 
 
 # --------------------------------------------------------------------------
-# Splitting: equal, weighted ("Asel:2, Bima:1"), explicit ("Asel=20")
+# Splitting: equal, weighted ("Ava:2, Mateo:1"), explicit ("Ava=20")
 # --------------------------------------------------------------------------
 
 def parse_participants(spec) -> list[dict]:
     """Normalize a participant spec into [{name, weight|None, amount|None}].
 
-    Accepts a comma-separated string ('Asel:2, Bima:1, Citra' for weights,
-    'Asel=20, Bima=10' for explicit amounts, mixed allowed), a list of
+    Accepts a comma-separated string ('Ava:2, Mateo:1, Yuki' for weights,
+    'Ava=20, Mateo=10' for explicit amounts, mixed allowed), a list of
     names, or a list of dicts with name/weight/amount keys (JSON API).
     """
     entries: list[dict] = []

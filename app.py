@@ -226,13 +226,19 @@ def layout(body: str, active: str = "/", title: str = "OrbitSplit") -> bytes:
 
 
 def asset_fields(selected: str = "XLM") -> str:
-    options = "".join(
-        f'<option value="{code}"{" selected" if code == selected else ""}>'
-        f'{code}{" (Circle testnet)" if code == "USDC" else ""}</option>'
-        for code in ("XLM", "USDC"))
-    return f"""<label>Asset</label><select name="asset_code">{options}</select>
-<label>Custom issuer (optional, overrides default)</label>
-<input name="asset_issuer" placeholder="G... issuer for a custom asset code above">"""
+    """Global asset picker: XLM/USDC presets plus any Stellar asset.
+
+    Stellar hosts many currency and tokenized-asset issuers worldwide, so
+    the code is free text (with suggestions) rather than a two-currency
+    dropdown. Non-preset assets require their issuer address.
+    """
+    return f"""<label>Currency / Stellar asset code</label>
+<input name="asset_code" value="{esc(selected)}" list="asset-codes"
+placeholder="XLM, USDC, EURC, or any Stellar asset code" required>
+<datalist id="asset-codes"><option value="XLM"></option>
+<option value="USDC"></option><option value="EURC"></option></datalist>
+<label>Asset issuer (required except XLM; USDC defaults to Circle testnet)</label>
+<input name="asset_issuer" placeholder="G... issuer address for EURC or another asset">"""
 
 
 def empty_state(icon: str, title: str, text: str) -> str:
@@ -369,7 +375,7 @@ def home_page(store: Store, base: str) -> bytes:
         ("📄", "Invoices", "/invoices",
          "Bill a client with a SEP-7 link + QR. Draft → sent → paid, "
          "overdue flagged automatically from Horizon."),
-        ("🎯", "Savings goals & arisan", "/goals",
+        ("🎯", "Savings goals", "/goals",
          "One target, many contributors, one memo. Live progress and a "
          "contributor leaderboard reconciled on-chain."),
         ("💸", "Bulk payouts", "/payouts",
@@ -387,12 +393,14 @@ def home_page(store: Store, base: str) -> bytes:
     recent = "".join(bill_card(b, base) for b in bills) or empty_state(
         "🧾", "No bills yet", "Create your first split bill and share the link.")
     body = f"""
-<section class="hero"><span class="pill">Stellar testnet · SEP-7 · Horizon agent</span>
+<section class="hero"><span class="pill">Global group payments · Stellar testnet · SEP-7 · Horizon agent</span>
 <h1>Group payments,<br><span class="grad">settled on Stellar.</span></h1>
-<p>OrbitSplit turns “who already paid?” into an on-chain fact. Split a bill,
-send an invoice, run an arisan, pay a whole team, or lock funds in escrow —
-payers pay directly from any Stellar wallet, and the reconciliation agent
-matches every payment by asset + memo. No custodian, ever.</p>
+<p>OrbitSplit turns “who already paid?” into an on-chain fact — for roommates
+splitting rent and utilities, friends funding a group trip, freelancers invoicing
+clients across borders, and remote teams paying contributors worldwide. Payers
+pay directly from any Stellar wallet, in XLM, USDC, EURC, or any Stellar asset,
+and the reconciliation agent matches every payment by asset + memo. No custodian,
+ever.</p>
 <div class="row"><a class="btn primary" href="/split">Create a split bill</a>
 <a class="btn" href="/invoices">Send an invoice</a>
 <a class="btn ghost" href="/api/stats">JSON API</a></div></section>
@@ -415,13 +423,13 @@ matches every payment by asset + memo. No custodian, ever.</p>
 
 BILL_FORM = """<div class="card"><h2>New split bill</h2>
 <form method="post" action="/create">
-<label>Title</label><input name="title" placeholder="Dinner in Sukabumi" required>
+<label>Title</label><input name="title" placeholder="Rent + utilities — Toronto roommates" required>
 <label>Receiver Stellar address</label>
 <input name="receiver" placeholder="G..." required>
 <label>Total amount</label><input name="total" placeholder="40" required>
-<label>Participants — equal “Asel, Bima”, weighted “Asel:2, Bima:1, Citra:1”,
-or explicit “Asel=20, Bima=10” (mixing works too)</label>
-<input name="names" placeholder="Asel:2, Bima:1, Citra:1" required>
+<label>Participants — equal “Ava, Mateo”, weighted “Ava:2, Mateo:1, Yuki:1”,
+or explicit “Ava=20, Mateo=10” (mixing works too)</label>
+<input name="names" placeholder="Ava:2, Mateo:1, Yuki:1" required>
 {asset}
 <label>Deadline (optional)</label><input type="date" name="deadline">
 <label>Note (optional)</label><input name="note" placeholder="Thanks all!">
@@ -432,9 +440,9 @@ def split_page(store: Store, base: str) -> bytes:
     bills = store.all()
     cards = "".join(bill_card(b, base) for b in bills) or empty_state(
         "🧾", "No split bills yet",
-        "Create one above — weighted shares, partial payments and USDC included.")
+        "Create one above — weighted shares, partial payments, and global Stellar assets included.")
     body = f"""<section class="hero"><h1>🧾 Split bills</h1>
-<p>Weighted or explicit shares, partial payments, deadlines, XLM or USDC.
+<p>Weighted or explicit shares, partial payments, deadlines, and any Stellar asset — XLM, USDC, EURC, or a local-currency token with its issuer.
 Share the public bill link with the group; the agent reconciles payments
 from Horizon by memo.</p></section>
 {BILL_FORM.format(asset=asset_fields())}
@@ -483,9 +491,9 @@ collected ({bill.progress:.0f}%) · receiver <code>{esc(bill.receiver)}</code>
 
 INVOICE_FORM = """<div class="card"><h2>New invoice</h2>
 <form method="post" action="/invoices/create">
-<label>Client</label><input name="client" placeholder="PT Maju Bersama" required>
+<label>Client</label><input name="client" placeholder="Northwind Studio" required>
 <label>Description</label><input name="description"
-placeholder="Logo design — final delivery">
+placeholder="Freelance brand design — final delivery">
 <label>Receiver Stellar address (you)</label>
 <input name="receiver" placeholder="G..." required>
 <label>Amount</label><input name="amount" placeholder="150" required>
@@ -540,10 +548,10 @@ Pay to <code>{esc(inv.receiver)}</code> with memo <code>{esc(inv.memo)}</code></
     return layout(body, "/invoices", inv.description or "Invoice")
 
 
-GOAL_FORM = """<div class="card"><h2>New savings goal / arisan</h2>
+GOAL_FORM = """<div class="card"><h2>New savings goal</h2>
 <form method="post" action="/goals/create">
 <label>Title</label><input name="title"
-placeholder="Arisan RT 05 — December round" required>
+placeholder="Group trip fund — Lisbon" required>
 <label>Receiver Stellar address (treasurer)</label>
 <input name="receiver" placeholder="G..." required>
 <label>Target amount</label><input name="target" placeholder="500" required>
@@ -556,8 +564,8 @@ def goals_page(store: Store, base: str) -> bytes:
     goals = store.list("goals", Goal)
     cards = "".join(goal_card(g, base) for g in goals) or empty_state(
         "🎯", "No goals yet",
-        "Start an arisan or group savings target and share the link.")
-    body = f"""<section class="hero"><h1>🎯 Savings goals &amp; arisan</h1>
+        "Start a group trip fund, community savings target, or shared goal and share the link.")
+    body = f"""<section class="hero"><h1>🎯 Savings goals</h1>
 <p>Everyone contributes to one receiver with the goal memo; the agent sums
 contributions and ranks contributors automatically.</p></section>
 {GOAL_FORM.format(asset=asset_fields())}
@@ -598,11 +606,11 @@ edit it in your wallet to give a different amount.</p></div>
 
 PAYOUT_FORM = """<div class="card"><h2>New bulk payout plan</h2>
 <form method="post" action="/payouts/create">
-<label>Title</label><input name="title" placeholder="December contributor payouts" required>
+<label>Title</label><input name="title" placeholder="Global contributor payouts" required>
 <label>Sender Stellar address (payouts come from here)</label>
 <input name="sender" placeholder="G..." required>
 <label>Recipients — one per line: Name, G...address, amount</label>
-<textarea name="items" placeholder="Asel, G..., 25&#10;Bima, G..., 25" required></textarea>
+<textarea name="items" placeholder="Ava, G..., 25&#10;Mateo, G..., 25" required></textarea>
 {asset}
 <button class="primary">Create payout plan</button></form></div>"""
 
@@ -613,7 +621,7 @@ def payouts_page(store: Store, base: str) -> bytes:
         "💸", "No payout plans yet",
         "Plan a batch, pay from your wallet, and watch items flip to sent.")
     body = f"""<section class="hero"><h1>💸 Bulk payouts</h1>
-<p>Pay a team, a community, or prize winners. Each recipient gets a memo;
+<p>Pay a distributed team, creator community, or prize winners across borders. Each recipient gets a memo;
 the agent marks items sent when the payment lands on Horizon.</p></section>
 {PAYOUT_FORM.format(asset=asset_fields())}
 <h2>Your payout plans</h2><section class="grid">{cards}</section>"""
@@ -656,7 +664,7 @@ either way the agent detects the payments by memo.</p></div>"""
 ESCROW_FORM = """<div class="card"><h2>Plan an escrow</h2>
 <form method="post" action="/escrows/create">
 <label>Title</label><input name="title"
-placeholder="Deposit for camera rental" required>
+placeholder="Milestone deposit — cross-border design project" required>
 <label>Sender address</label><input name="sender" placeholder="G..." required>
 <label>Claimant address (who can claim)</label>
 <input name="claimant" placeholder="G..." required>

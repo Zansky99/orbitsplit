@@ -29,10 +29,10 @@ def test_split_sums_exactly():
 
 
 def test_weighted_split():
-    parts = parse_participants("Asel:2, Bima:1, Citra:1")
+    parts = parse_participants("Ava:2, Mateo:1, Yuki:1")
     shares = split_participants(Decimal("40"), parts)
     assert [(n, str(a)) for n, a, _ in shares] == [
-        ("Asel", "20.0000000"), ("Bima", "10.0000000"), ("Citra", "10.0000000")]
+        ("Ava", "20.0000000"), ("Mateo", "10.0000000"), ("Yuki", "10.0000000")]
 
 
 def test_weighted_split_stroop_exact_with_awkward_total():
@@ -44,13 +44,13 @@ def test_weighted_split_stroop_exact_with_awkward_total():
 
 
 def test_explicit_split():
-    parts = parse_participants("Asel=12.5, Bima=7.5")
+    parts = parse_participants("Ava=12.5, Mateo=7.5")
     shares = split_participants(Decimal("20"), parts)
     assert [a for _, a, _ in shares] == [Decimal("12.5"), Decimal("7.5")]
 
 
 def test_mixed_explicit_and_weighted():
-    parts = parse_participants("Asel=10, Bima:1, Citra:2")
+    parts = parse_participants("Ava=10, Mateo:1, Yuki:2")
     shares = split_participants(Decimal("40"), parts)
     assert [a for _, a, _ in shares] == [
         Decimal("10"), Decimal("10.0000000"), Decimal("20.0000000")]
@@ -105,23 +105,23 @@ def test_create_bill_rejects_bad_receiver(tmp_path):
 
 def test_partial_payments_sum_to_paid(tmp_path):
     store = Store(tmp_path / "t.db")
-    bill = create_bill(store, "t", RECEIVER, Decimal("40"), "Asel:2, Bima:1, Citra:1")
-    asel = bill.shares[0]
+    bill = create_bill(store, "t", RECEIVER, Decimal("40"), "Ava:2, Mateo:1, Yuki:1")
+    ava = bill.shares[0]
     changed = reconcile(store, bill, payments=[
-        payment(asel.memo, "8.0000000", tx="tx-part-1")])
-    assert [s.name for s in changed] == ["Asel"]
-    assert asel.status == "partial"
-    assert asel.remaining == Decimal("12")
+        payment(ava.memo, "8.0000000", tx="tx-part-1")])
+    assert [s.name for s in changed] == ["Ava"]
+    assert ava.status == "partial"
+    assert ava.remaining == Decimal("12")
     assert bill.progress == 20.0
 
     reconcile(store, bill, payments=[
-        payment(asel.memo, "8.0000000", tx="tx-part-1"),  # duplicate: no double count
-        payment(asel.memo, "12.0000000", tx="tx-part-2",
+        payment(ava.memo, "8.0000000", tx="tx-part-1"),  # duplicate: no double count
+        payment(ava.memo, "12.0000000", tx="tx-part-2",
                 when="2026-12-23T01:00:00Z")])
-    assert asel.status == "paid"
-    assert asel.paid_dec == Decimal("20")
-    assert asel.paid_at == "2026-12-23T01:00:00Z"
-    assert len(asel.payments) == 2
+    assert ava.status == "paid"
+    assert ava.paid_dec == Decimal("20")
+    assert ava.paid_at == "2026-12-23T01:00:00Z"
+    assert len(ava.payments) == 2
 
 
 def test_overpay_is_recorded(tmp_path):
@@ -183,17 +183,17 @@ def test_deadline_overdue_and_reminder_escalation(tmp_path):
 def test_summary_and_csv(tmp_path):
     store = Store(tmp_path / "t.db")
     bill = create_bill(store, "Dinner", RECEIVER, Decimal("40"),
-                       "Asel:2, Bima:1, Citra:1")
+                       "Ava:2, Mateo:1, Yuki:1")
     reconcile(store, bill, payments=[
         payment(bill.shares[0].memo, "20.0000000", tx="tx-a"),
         payment(bill.shares[1].memo, "4.0000000", tx="tx-b")])
     text = summary_text(bill, "http://example.test")
-    assert "✅ Asel: 20 XLM paid" in text
+    assert "✅ Ava: 20 XLM paid" in text
     assert "still owes 6 XLM" in text
     assert "http://example.test/bill/" + bill.id in text
     csv_text = bill_csv(bill)
     assert csv_text.splitlines()[0].startswith("bill_id,title,asset_code")
-    assert "Asel,2,20,20,0,0,paid" in csv_text
+    assert "Ava,2,20,20,0,0,paid" in csv_text
 
 
 def test_store_roundtrip_and_old_format_migration(tmp_path):
@@ -209,10 +209,10 @@ def test_store_roundtrip_and_old_format_migration(tmp_path):
     import json
     old = {"id": "oldbill1", "title": "old", "receiver": RECEIVER,
            "total": "30", "created_at": 1,
-           "shares": [{"name": "Asel", "amount": "10",
+           "shares": [{"name": "Ava", "amount": "10",
                        "memo": "os-oldbill1-0", "status": "paid",
                        "tx_hash": "cb64ed07", "paid_at": "2026-12-23T00:00:00Z"},
-                      {"name": "Bima", "amount": "20",
+                      {"name": "Mateo", "amount": "20",
                        "memo": "os-oldbill1-1", "status": "pending",
                        "tx_hash": None, "paid_at": None}]}
     store.db.execute("INSERT INTO bills VALUES (?, ?)",

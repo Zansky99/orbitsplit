@@ -46,9 +46,9 @@ def test_bill_api_weighted_usdc_roundtrip(base):
     status, _, body = request(base, "/api/bills", {
         "title": "Team lunch", "receiver": RECEIVER, "total": "12",
         "asset_code": "USDC", "deadline": "2026-12-30",
-        "participants": [{"name": "Asel", "weight": 2},
-                         {"name": "Bima", "weight": 1},
-                         {"name": "Citra", "weight": 1}]})
+        "participants": [{"name": "Ava", "weight": 2},
+                         {"name": "Mateo", "weight": 1},
+                         {"name": "Yuki", "weight": 1}]})
     assert status == 201
     bill = json.loads(body)
     assert [s["amount"] for s in bill["shares"]] == ["6", "3", "3"]
@@ -80,18 +80,18 @@ def test_api_validation_errors(base):
 
 def test_module_apis_and_stats(base):
     status, _, body = request(base, "/api/invoices", {
-        "client": "PT Maju", "description": "Design", "receiver": RECEIVER,
+        "client": "Northwind Studio", "description": "Design", "receiver": RECEIVER,
         "amount": "150", "send": True})
     assert status == 201
     assert json.loads(body)["status"] == "sent"
 
     status, _, body = request(base, "/api/goals", {
-        "title": "Arisan", "receiver": RECEIVER, "target": "500"})
+        "title": "Group trip fund", "receiver": RECEIVER, "target": "500"})
     assert status == 201 and json.loads(body)["status"] == "open"
 
     status, _, body = request(base, "/api/payouts", {
         "title": "Payouts", "sender": RECEIVER,
-        "items": [{"name": "Asel", "destination": ALICE, "amount": "25"}]})
+        "items": [{"name": "Ava", "destination": ALICE, "amount": "25"}]})
     assert status == 201
     assert json.loads(body)["fee_estimate_xlm"] == "0.00001"
 
@@ -104,25 +104,39 @@ def test_module_apis_and_stats(base):
 def test_pages_and_csv(base):
     _, _, body = request(base, "/api/bills", {
         "title": "Dinner", "receiver": RECEIVER, "total": "40",
-        "participants": "Asel:2, Bima:1, Citra:1"})
+        "participants": "Ava:2, Mateo:1, Yuki:1"})
     bill_id = json.loads(body)["id"]
     for path, needle in [("/", "Group payments"),
                          ("/split", "Weighted"),
                          (f"/bill/{bill_id}", "Group-chat summary"),
-                         ("/invoices", "Invoices"), ("/goals", "arisan"),
+                         ("/invoices", "Invoices"), ("/goals", "Savings goals"),
                          ("/payouts", "Bulk payouts"),
                          ("/escrow", "claimable balances")]:
         status, ctype, body = request(base, path)
         assert status == 200 and needle in body, path
     status, ctype, body = request(base, f"/bill/{bill_id}.csv")
     assert status == 200 and ctype == "text/csv"
-    assert "Asel,2,20" in body
+    assert "Ava,2,20" in body
 
 
 def test_web_form_create_bill(base):
     status, _, body = request(base, "/create", form={
-        "title": "Kos listrik", "receiver": RECEIVER, "total": "30",
-        "names": "Asel, Bima, Citra", "asset_code": "XLM",
+        "title": "Rent + utilities", "receiver": RECEIVER, "total": "30",
+        "names": "Ava, Mateo, Yuki", "asset_code": "XLM",
         "asset_issuer": "", "deadline": "", "note": ""})
     assert status == 200  # redirect followed to the public bill page
-    assert "Kos listrik" in body and "10 XLM" in body
+    assert "Rent + utilities" in body and "10 XLM" in body
+
+
+def test_global_asset_code_with_issuer(base):
+    # EURC (or any non-preset Stellar asset) works by code + issuer.
+    status, _, body = request(base, "/api/bills", {
+        "title": "Rent + utilities — Toronto roommates",
+        "receiver": RECEIVER, "total": "90", "asset_code": "EURC",
+        "asset_issuer": ALICE, "participants": ["Ava", "Mateo", "Yuki"]})
+    assert status == 201
+    bill = json.loads(body)
+    assert bill["asset_code"] == "EURC" and bill["asset_issuer"] == ALICE
+    assert "asset_code=EURC" in bill["shares"][0]["sep7_uri"]
+    _, _, page = request(base, "/split")
+    assert "EURC" in page and "any Stellar asset" in page
