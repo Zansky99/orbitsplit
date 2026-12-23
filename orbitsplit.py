@@ -425,7 +425,7 @@ class Bill:
 # Store (SQLite, one JSON document per record)
 # --------------------------------------------------------------------------
 
-_TABLES = ("bills", "invoices", "goals", "payouts", "escrows")
+_TABLES = ("bills", "invoices", "goals", "payouts", "escrows", "transfers")
 
 
 class Store:

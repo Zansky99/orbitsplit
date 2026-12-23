@@ -23,6 +23,9 @@ from modules import (Escrow, Goal, Invoice, Payout, create_escrow_record,
                      reconcile_invoice, reconcile_payout)
 from orbitsplit import (Bill, Store, bill_csv, create_bill, fmt_amount,
                         fmt_deadline, reconcile, summary_text)
+from rails import (CHAINS, QRIS_DEMO_WARNING, Transfer, advance_transfer,
+                   anchor_discovery, chain_info, create_transfer,
+                   deposit_instruction)
 
 CSS = """
 :root{--bg:#070b18;--panel:#111830;--panel2:#16203f;--line:#26335e;
@@ -209,7 +212,8 @@ def tx_link(tx_hash: str | None) -> str:
 
 
 NAV = [("/", "Overview"), ("/split", "🧾 Split"), ("/invoices", "📄 Invoices"),
-       ("/goals", "🎯 Goals"), ("/payouts", "💸 Payouts"), ("/escrow", "🔐 Escrow")]
+       ("/goals", "🎯 Goals"), ("/payouts", "💸 Payouts"), ("/escrow", "🔐 Escrow"),
+       ("/rails", "🌐 Deposit / Withdraw")]
 
 
 def layout(body: str, active: str = "/", title: str = "OrbitSplit") -> bytes:
@@ -358,6 +362,7 @@ def stats_for(store: Store) -> dict:
                                  if i.status == "sent"),
         "payout_items": sum(len(p.items) for p in payouts),
         "escrows": len(escrows),
+        "transfers": len(store.list("transfers", Transfer)),
         "open_shares": sum(1 for b in bills for s in b.shares
                            if s.status != "paid"),
         "collected": {k: fmt_amount(v) for k, v in sorted(collected.items())},
@@ -384,6 +389,9 @@ def home_page(store: Store, base: str) -> bytes:
         ("🔐", "Escrow", "/escrow",
          "Lock funds in a Stellar claimable balance with a time "
          "predicate — release on schedule, reclaim if never claimed."),
+        ("🌐", "Deposit / Withdraw", "/rails",
+         "Multi-chain money rails: Stellar anchors (SEP-24/31), EVM, "
+         "Solana and Bitcoin deposit QRs, withdrawal requests, and QRIS."),
     ]
     cards = "".join(f"""<div class="card"><div class="module-icon">{icon}</div>
 <h3>{esc(name)}</h3><p class="muted small">{esc(text)}</p>
@@ -708,6 +716,159 @@ escrow end to end (lock → wait → claim) with throwaway Friendbot accounts.</
     return layout(body, "/escrow", "Escrow")
 
 
+
+# --------------------------------------------------------------------------
+# Money rails: multi-chain deposit / withdrawal + QRIS
+# --------------------------------------------------------------------------
+
+_ANCHOR_CACHE: dict = {}
+
+
+def _anchor_card() -> str:
+    """Live SEP-24 anchor discovery (cached; page still renders offline)."""
+    if "data" not in _ANCHOR_CACHE:
+        try:
+            _ANCHOR_CACHE["data"] = anchor_discovery()
+        except Exception as exc:  # offline demo: say so, don't break page
+            _ANCHOR_CACHE["data"] = {"error": str(exc)}
+    data = _ANCHOR_CACHE["data"]
+    if "error" in data:
+        return f"""<div class="card"><h3>⚓ Stellar anchor (SEP-24 / SEP-31)</h3>
+<p class="muted small">Anchor discovery unavailable right now
+({esc(data['error'])}). The test anchor at testanchor.stellar.org normally
+advertises SEP-6/12/24/31/38 endpoints with deposit/withdraw for SRT, USDC
+and XLM.</p></div>"""
+    steps = "".join(f"<li>{esc(s)}</li>" for s in data["how_it_works"])
+    return f"""<div class="card"><h3>⚓ Stellar anchor — fiat on/off-ramp
+(SEP-24 / SEP-31)</h3>
+<p class="muted small">Discovered live from
+<code>{esc(data['anchor'])}/.well-known/stellar.toml</code>:
+deposit assets <b>{esc(', '.join(data['sep24_deposit_assets']))}</b>,
+withdraw assets <b>{esc(', '.join(data['sep24_withdraw_assets']))}</b>,
+anchor fee {'enabled' if data['fee_enabled'] else 'disabled'} on testnet.</p>
+<ul class="muted small">{steps}</ul>
+<p class="small">Interactive deposit:
+<code>{esc(data['interactive_deposit_url'])}</code><br>
+Interactive withdraw:
+<code>{esc(data['interactive_withdraw_url'])}</code></p>
+<p class="muted small">Your wallet signs the SEP-10 challenge; OrbitSplit
+never holds your secret key or your funds.</p></div>"""
+
+
+def _chain_options(selected: str = "stellar") -> str:
+    opts = "".join(
+        f'<option value="{cid}"{" selected" if cid == selected else ""}>'
+        f'{esc(info["name"])} ({esc(info["network"])})</option>'
+        for cid, info in CHAINS.items())
+    return opts + '<option value="qris">QRIS — Indonesia (demo payload)</option>'
+
+
+def transfer_card(t: Transfer) -> str:
+    chain_name = "QRIS" if t.chain == "qris" else CHAINS[t.chain]["name"]
+    return f"""<div class="card"><div class="spread">
+<h3><a href="/transfer/{t.id}">{esc(t.kind.title())} · {esc(chain_name)}</a></h3>
+{badge(t.status)}</div>
+<p><b>{money(t.amount, t.asset)}</b>
+{f'· <code>{short_addr(t.address)}</code>' if t.address else ''}
+{f'· memo <code>{esc(t.memo)}</code>' if t.memo else ''}</p>
+<div class="row">{qr_svg(t.uri)}
+<span class="small muted">Scan with a {esc(chain_name)} wallet app.<br>
+{copy_btn(t.uri, "Copy payment URI")}</span></div></div>"""
+
+
+def rails_page(store: Store, base: str) -> bytes:
+    transfers = store.list("transfers", Transfer)
+    cards = "".join(transfer_card(t) for t in transfers) or empty_state(
+        "🌐", "No transfers yet",
+        "Create a deposit or withdrawal request above — any chain, or QRIS.")
+    chain_cards = "".join(f"""<div class="card"><h3>{esc(info['name'])}
+<span class="badge asset">{esc(info['symbol'])}</span></h3>
+<p class="muted small">{esc(info['network'])} · assets:
+{esc(', '.join(chain_info(cid)['assets']))}<br>{esc(info['note'])}</p></div>"""
+                          for cid, info in CHAINS.items())
+    body = f"""<section class="hero"><h1>🌐 Deposit / Withdraw — every rail</h1>
+<p>Group payments settle on Stellar, but people hold money everywhere.
+Generate a validated deposit address + QR per chain (Stellar, Ethereum,
+Base, Polygon, BNB Chain, Arbitrum, Solana, Bitcoin), plan withdrawals
+with status tracking, on/off-ramp fiat through Stellar anchors
+(SEP-24/31), or take a local QRIS payment in Indonesia. OrbitSplit never
+custodies funds on any chain and does not operate a bridge — cross-chain
+moves go through an anchor/bridge you choose, and every instruction says
+so.</p></section>
+<div class="grid">
+<div class="card"><h2>New transfer</h2>
+<form method="post" action="/transfers/create">
+<label>Kind</label><select name="kind">
+<option value="deposit">Deposit (pay in)</option>
+<option value="withdrawal">Withdrawal (pay out)</option></select>
+<label>Chain / rail</label><select name="chain">{_chain_options()}</select>
+<label>Asset (blank = chain native; QRIS = IDR)</label>
+<input name="asset" placeholder="USDC">
+<label>Amount</label><input name="amount" placeholder="25" required>
+<label>Address (deposit address, or withdrawal destination;
+leave blank for QRIS)</label>
+<input name="address" placeholder="G... / 0x... / bc1...">
+<label>Memo / reference (optional)</label>
+<input name="memo" placeholder="os-bill-123">
+<label>QRIS merchant name (QRIS only)</label>
+<input name="merchant_name" placeholder="OrbitSplit Demo">
+<label>QRIS city (QRIS only)</label>
+<input name="city" placeholder="Jakarta">
+<button class="primary">Create transfer</button></form>
+<p class="muted small">Addresses are checksum-validated per chain
+(EIP-55, base58, bech32, StrKey) before a QR is issued — a typo'd address
+is rejected, not encoded.</p></div>
+{_anchor_card()}
+<div class="card"><h3>🇮🇩 QRIS — local pay-in (Indonesia)</h3>
+<p class="muted small">QRIS is Indonesia's national QR standard: one code,
+every banking app and e-wallet. OrbitSplit generates spec-shaped EMVCo
+payloads (dynamic amount, bill reference, valid CRC) you can preview
+below.</p>
+<p class="small">⚠️ {esc(QRIS_DEMO_WARNING)}</p></div>
+</div>
+<h2>Supported chains</h2><section class="grid">{chain_cards}</section>
+<h2>Your transfers</h2><section class="grid">{cards}</section>"""
+    return layout(body, "/rails", "Deposit / Withdraw")
+
+
+def transfer_page(t: Transfer, base: str) -> bytes:
+    chain_name = "QRIS" if t.chain == "qris" else CHAINS[t.chain]["name"]
+    history = "".join(
+        f"<tr><td>{esc(h['status'])}</td><td class='muted small'>"
+        f"{esc(h.get('detail', ''))}</td></tr>" for h in t.history)
+    warnings = ""
+    if t.chain == "qris":
+        warnings = f"<p class='small'>⚠️ {esc(QRIS_DEMO_WARNING)}</p>"
+    elif t.address:
+        try:
+            inst = deposit_instruction(t.chain, t.address, t.amount,
+                                       t.asset, t.memo)
+            warnings = "".join(f"<p class='small'>⚠️ {esc(w)}</p>"
+                               for w in inst["warnings"])
+        except ValueError:
+            warnings = ""
+    body = f"""<section class="hero"><h1>{esc(t.kind.title())} ·
+{esc(chain_name)}</h1>
+<p><b>{money(t.amount, t.asset)}</b> {badge(t.status)}
+{f'· address <code>{esc(t.address)}</code>' if t.address else ''}
+{f'· memo <code>{esc(t.memo)}</code>' if t.memo else ''}</p>
+<div class="row">{qr_svg(t.uri)}
+<span>{copy_btn(t.uri, "Copy payment URI")}
+{f' {copy_btn(t.address, "Copy address")}' if t.address else ''}<br>
+<span class="small muted"><code>{esc(t.uri)}</code></span></span></div>
+{warnings}
+<form method="post" action="/transfers/{t.id}/advance" class="row">
+<select name="status" style="width:auto">
+<option value="awaiting">awaiting</option><option value="sent">sent</option>
+<option value="confirmed">confirmed</option></select>
+<input name="tx_hash" placeholder="tx hash (optional)" style="width:auto">
+<button class="primary">Update status</button></form></section>
+<div class="card"><h3>History</h3>
+<table><tr><th>Status</th><th>Detail</th></tr>{history}</table>
+{f'<p class="muted small">{esc(t.note)}</p>' if t.note else ''}</div>"""
+    return layout(body, "/rails", f"{t.kind} {chain_name}")
+
+
 # --------------------------------------------------------------------------
 # HTTP handler + JSON API
 # --------------------------------------------------------------------------
@@ -766,6 +927,14 @@ def make_handler(store: Store):
                     return self.send_html(payouts_page(store, self.base))
                 if path == "/escrow":
                     return self.send_html(escrow_page(store, self.base))
+                if path == "/rails":
+                    return self.send_html(rails_page(store, self.base))
+                if path.startswith("/transfer/"):
+                    record = store.fetch("transfers", path[len("/transfer/"):],
+                                         Transfer)
+                    if record is None:
+                        return self.error_page("Not found", 404)
+                    return self.send_html(transfer_page(record, self.base))
                 if path.startswith("/api/"):
                     return self.api_get(path)
                 for prefix, table, cls, render in (
@@ -805,10 +974,18 @@ def make_handler(store: Store):
             parts = [p for p in path.split("/") if p]  # ['api', ...]
             if parts == ["api", "stats"]:
                 return self.send_json(stats_for(store))
+            if parts == ["api", "rails"]:
+                return self.send_json({
+                    "chains": [chain_info(cid) for cid in CHAINS],
+                    "qris": {"currency": "IDR", "warning": QRIS_DEMO_WARNING},
+                    "anchor": _ANCHOR_CACHE.get("data") or
+                    "GET /rails to discover the Stellar test anchor",
+                })
             collections = {
                 "bills": ("bills", Bill), "invoices": ("invoices", Invoice),
                 "goals": ("goals", Goal), "payouts": ("payouts", Payout),
                 "escrows": ("escrows", Escrow),
+                "transfers": ("transfers", Transfer),
             }
             if len(parts) >= 2 and parts[1] in collections:
                 table, cls = collections[parts[1]]
@@ -873,6 +1050,24 @@ def make_handler(store: Store):
                         form["claimant"], form["amount"], form["unlock_at"],
                         reclaim_at=form.get("reclaim_at") or None, **asset)
                     return self.redirect("/escrow")
+                if path == "/transfers/create":
+                    transfer = create_transfer(
+                        store, form["kind"], form["chain"], form["amount"],
+                        address=form.get("address", ""),
+                        asset=form.get("asset") or None,
+                        memo=form.get("memo", ""),
+                        merchant_name=form.get("merchant_name", ""),
+                        city=form.get("city", ""))
+                    return self.redirect(f"/transfer/{transfer.id}")
+                if path.startswith("/transfers/") and \
+                        path.endswith("/advance"):
+                    transfer = store.fetch(
+                        "transfers", path.split("/")[2], Transfer)
+                    if transfer is None:
+                        return self.error_page("Not found", 404)
+                    advance_transfer(store, transfer, form["status"],
+                                     form.get("tx_hash", ""))
+                    return self.redirect(f"/transfer/{transfer.id}")
                 parts = [p for p in path.split("/") if p]
                 if len(parts) == 3 and parts[2] in ("reconcile", "send"):
                     return self.record_action(parts)
@@ -954,6 +1149,23 @@ def make_handler(store: Store):
                         asset_issuer=data.get("asset_issuer"),
                         reclaim_at=data.get("reclaim_at"))
                     return self.send_json(escrow.to_dict(self.base), 201)
+                if parts == ["api", "transfers"]:
+                    transfer = create_transfer(
+                        store, data["kind"], data["chain"], data["amount"],
+                        address=data.get("address", ""),
+                        asset=data.get("asset"), memo=data.get("memo", ""),
+                        note=data.get("note", ""),
+                        merchant_name=data.get("merchant_name", ""),
+                        city=data.get("city", ""))
+                    return self.send_json(transfer.to_dict(self.base), 201)
+                if len(parts) == 4 and parts[1] == "transfers" and \
+                        parts[3] == "advance":
+                    transfer = store.fetch("transfers", parts[2], Transfer)
+                    if transfer is None:
+                        return self.send_json({"error": "not found"}, 404)
+                    advance_transfer(store, transfer, data["status"],
+                                     data.get("tx_hash", ""))
+                    return self.send_json(transfer.to_dict(self.base))
                 if len(parts) == 4 and parts[3] == "reconcile":
                     return self.api_reconcile(parts[1], parts[2])
                 return self.send_json({"error": "unknown API route"}, 404)
